@@ -32,8 +32,23 @@ TOUCHPAD="$XDG_CONFIG_HOME/cosmic/com.system76.CosmicComp/v1/input_touchpad_over
 
 # --- fakes -------------------------------------------------------------------
 cat >"$FAKE/journalctl" <<'EOF'
-#!/bin/sh
-case " $* " in *" -f "*) exec sleep 600 ;; *) echo "fake journal line" ;; esac
+#!/bin/bash
+# user journal follower: a burst of 20 lines that differ only in time stamp and
+# pointer, one other line, a burst of 5, then silence; kernel follower: silence
+case " $* " in
+    *"--user"*" -f "*)
+        sleep 1
+        for i in $(seq 1 20); do
+            echo "2026-12-12T18:04:0$((i % 10))+01:00 host cosmic-comp[4819]: Failed to render texture 0x5950$((1000 + i))cafe, import for wrong devices"
+        done
+        echo "2026-12-12T18:04:10+01:00 host cosmic-comp[4819]: an other message"
+        for i in $(seq 1 5); do
+            echo "2026-12-12T18:04:1$i+01:00 host cosmic-panel[77]: burst two 0x$((2000 + i))beef"
+        done
+        exec sleep 600 ;;
+    *" -f "*) exec sleep 600 ;;
+    *) echo "fake journal line" ;;
+esac
 EOF
 cat >"$FAKE/pactl" <<'EOF'
 #!/bin/sh
@@ -102,6 +117,21 @@ else
     pass "follower command lines are safe against pkill -f"
 fi
 
+# --- repeated journal lines are written once plus a count --------------------------
+if wait_for 8 log_has "burst two 0x"; then
+    n_texture="$(grep -c 'Failed to render texture' "$LOG_DIR"/*.log)"
+    if [[ "$n_texture" == 1 ]]; then pass "burst of 20 equal lines written once"; else fail "burst written $n_texture times"; fi
+    if log_has "previous line repeated 19 more times"; then pass "repeat count 19 written"; else fail "repeat count 19 missing"; fi
+    if log_has "an other message"; then pass "different line after a burst kept"; else fail "different line lost"; fi
+    if wait_for 5 log_has "previous line repeated 4 more times"; then
+        pass "repeat count written after 2 s of silence"
+    else
+        fail "repeat count after silence missing"
+    fi
+else
+    fail "journal lines not logged"
+fi
+
 # --- daemon missing: automatic start with the session environment ------------
 if wait_for 10 has_csd; then pass "missing daemon started automatically"; else fail "no automatic daemon start"; fi
 if grep -q -- '--setenv=WAYLAND_DISPLAY=wayland-test' "$HOME/systemd-run.calls" 2>/dev/null; then
@@ -156,6 +186,7 @@ if wait_for 10 has_csd; then pass "automatic start resumes after fix-keys"; else
 if kill -0 "$PANEL" 2>/dev/null; then pass "panel process untouched"; else fail "panel process was stopped"; fi
 
 # --- status ---------------------------------------------------------------------------
+if "$SCRIPT" status | grep -q '^--- last 15 watchdog lines'; then pass "status shows watchdog lines separately"; else fail "status sections missing"; fi
 if "$SCRIPT" status | grep -q '^fix-keys today: 1$'; then pass "status counts fix-keys runs"; else fail "status fix-keys count"; fi
 
 # --- stop: no process left in the watchdog's process group ----------------------------
