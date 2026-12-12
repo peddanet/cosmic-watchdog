@@ -1,0 +1,12 @@
+[Unit]
+Description=COSMIC session watchdog (function key daemon, touchpad override, event log)
+Documentation=https://github.com/peddanet/cosmic-watchdog
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/cosmic-watchdog run
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target
