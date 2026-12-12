@@ -30,6 +30,7 @@
 # Snapshots: ${XDG_STATE_HOME:-~/.local/state}/cosmic-watchdog/snapshots/
 
 set -u
+shopt -s extglob
 
 VERSION="1.2.0"
 NAME="cosmic-watchdog"
@@ -92,6 +93,37 @@ snapshot() {
     } > "$SNAP_FILE" 2>&1
 }
 
+# log_lines TAG - read lines from stdin and log them; a burst of lines that
+# differ only in their leading timestamp and in hex numbers (pointers) is
+# written once, followed by "(previous line repeated N more times)" after
+# 2 s of silence or when a different line arrives
+log_lines() {
+    local tag="$1" line key last_key="" repeats=0 rc
+    while true; do
+        if IFS= read -r -t 2 line; then
+            key="${line#* }"
+            key="${key//0x+([0-9a-fA-F])/0x}"
+            if [[ -n "$last_key" && "$key" == "$last_key" ]]; then
+                repeats=$((repeats + 1))
+                continue
+            fi
+            (( repeats > 0 )) && log "$tag" "(previous line repeated $repeats more times)"
+            repeats=0
+            last_key="$key"
+            log "$tag" "$line"
+        else
+            rc=$?
+            if (( repeats > 0 )); then
+                log "$tag" "(previous line repeated $repeats more times)"
+                repeats=0
+            fi
+            last_key=""
+            (( rc > 128 )) && continue   # timeout: keep reading
+            break                        # end of input
+        fi
+    done
+}
+
 # --- followers --------------------------------------------------------------
 # The grep patterns avoid the literal process names ("daemo[n]" instead of
 # "daemon"), so "pkill -f cosmic-settings-daemon" in other scripts does not
@@ -100,14 +132,14 @@ snapshot() {
 follow_kernel() {
     journalctl -k -f -n 0 -o short-iso 2>&1 |
         grep --line-buffered -iE 'usb|xhci|ucsi|hid|i2c|input|touchpad|PM: |suspend|resume|insufficient permissions' |
-        while IFS= read -r line; do log kernel "$line"; done
+        log_lines kernel
     log kernel "follower ended"
 }
 
 follow_session() {
     journalctl --user -f -n 0 -o short-iso 2>&1 |
         grep --line-buffered -iE 'cosmic-settings-daemo[n]|cosmic-com[p]|cosmic-pane[l]|wireplumbe[r]|pipewir[e]|cw-csd-' |
-        while IFS= read -r line; do log session "$line"; done
+        log_lines session
     log session "follower ended"
 }
 
@@ -374,8 +406,14 @@ cmd_status() {
     echo "touchpad file: $(cat "$TOUCHPAD_FILE" 2>/dev/null || echo '(missing)')"
     echo "daemon pid:    $(daemon_pids)"
     echo "fix-keys today: ${markers:-0}"
-    echo "--- last 30 lines of $LOG_DIR/$today.log"
-    tail -n 30 "$LOG_DIR/$today.log" 2>/dev/null || echo "(no log today)"
+    if [[ ! -f "$LOG_DIR/$today.log" ]]; then
+        echo "(no log today)"
+        return 0
+    fi
+    echo "--- last 15 watchdog lines of $LOG_DIR/$today.log"
+    grep -E '^[^ ]+ [^ ]+ \[(watchdog|daemon|process|touchpad|MARKER)\]' "$LOG_DIR/$today.log" | tail -n 15
+    echo "--- last 15 event lines (journal, kernel, udev, audio)"
+    grep -E '^[^ ]+ [^ ]+ \[(session|kernel|udev|audio)\]' "$LOG_DIR/$today.log" | tail -n 15
 }
 
 case "${1:-}" in

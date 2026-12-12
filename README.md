@@ -29,7 +29,7 @@ Laptop 13 (AMD) with Pop!_OS 24.04 and COSMIC, December 2026.
 |---|---|---|
 | Touchpad | override file says `ForceDisable` | snapshot of the system state, then write `None` (touchpad on again) |
 | Function key daemon | no `cosmic-settings-daemon` of the current user for 3 checks while `cosmic-comp` runs | start it as a transient systemd user unit with `Restart=on-failure` and the environment of a running session process; at most once per minute; snapshot afterwards |
-| Event log | kernel messages (USB, HID, input, suspend), COSMIC and audio messages of the user journal, udev add/remove, audio sink changes, PID changes of the daemon and the panel | one log line per event |
+| Event log | kernel messages (USB, HID, input, suspend), COSMIC and audio messages of the user journal, udev add/remove, audio sink changes, PID changes of the daemon and the panel | one log line per event; a burst of lines that differ only in time stamp and hex numbers is written once plus a repeat count |
 
 `cosmic-watchdog fix-keys` is meant for a keyboard shortcut. When the function
 keys fail while the daemon still runs (the case of bug #193), press it: it
@@ -57,8 +57,11 @@ Each process has exactly one owner:
 
 cosmic-watchdog only reads the panel PID for its log. Both tools run side by
 side or alone. Do not use scripts that stop `cosmic-panel` (for example the
-`pkill -x cosmic-panel` step of older workarounds for bug #193):
-`cosmic-session` does not restart the panel.
+`pkill -x cosmic-panel` step of older workarounds for bug #193, or a
+system-sleep hook that kills the panel after resume): `cosmic-session` restarts
+an exited panel only after a delay that grows with every restart. Before
+cosmic-session 1.12.0 that delay had no upper bound and was never reset, so the
+panel could stay away for up to an hour (see the sni-watchdog README).
 
 ## Install (normal user, no sudo)
 
@@ -96,7 +99,7 @@ do not.
 | `cosmic-watchdog run` | the watchdog loop (started by the service) |
 | `cosmic-watchdog fix-keys` | marker + snapshot, restart the function key daemon |
 | `cosmic-watchdog snapshot` | write a snapshot now, print its path |
-| `cosmic-watchdog status` | daemon PID, touchpad file, fix-keys runs today, last 30 log lines |
+| `cosmic-watchdog status` | daemon PID, touchpad file, fix-keys runs today, last 15 watchdog lines and last 15 event lines |
 | `cosmic-watchdog --version` | version |
 
 ## Files
