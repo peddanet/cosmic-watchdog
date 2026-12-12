@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-12
+
+### Changed
+
+- The journal and kernel followers write a burst of lines that differ only in their time stamp and hex numbers once, followed by `(previous line repeated N more times)`. A cosmic-comp message repeated 20 times per second had flooded the log.
+- `status` shows the last 15 lines of the watchdog itself and the last 15 event lines separately.
+
+### Fixed
+
+- README and the draft comment for bug #193 said that cosmic-session does not restart a stopped panel. It does, after a delay that grows with every restart (without upper bound before cosmic-session 1.12.0).
+
 ## [1.2.0] - 2026-12-12
 
 First public release.
