@@ -32,7 +32,7 @@
 set -u
 shopt -s extglob
 
-VERSION="1.2.0"
+VERSION="1.2.1"
 NAME="cosmic-watchdog"
 
 state_home="${XDG_STATE_HOME:-}"

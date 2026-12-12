@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-12
+
 ### Changed
 
 - The journal and kernel followers write a burst of lines that differ only in their time stamp and hex numbers once, followed by `(previous line repeated N more times)`. A cosmic-comp message repeated 20 times per second had flooded the log.
